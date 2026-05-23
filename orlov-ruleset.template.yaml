@@ -30,7 +30,7 @@ dns:
 proxies:
   - name: Orlov Proxy
     type: socks5
-    server: __PROXY_SERVER__      # rendered from secrets.env by apply.sh (gitignored)
+    server: __PROXY_SERVER__
     port: __PROXY_PORT__
     username: __PROXY_USER__
     password: __PROXY_PASS__
@@ -136,6 +136,9 @@ rules:
   - DOMAIN-SUFFIX,fragment.com,PROXY
   - DOMAIN-SUFFIX,graph.org,PROXY
   - RULE-SET,telegram-cidr,PROXY,no-resolve
+  # MTProto DC endpoints NOT in the Loyalsoldier list (found via lsof on the
+  # Telegram process — these were leaking DIRECT). Add ranges here as discovered.
+  - IP-CIDR,194.221.250.0/24,PROXY,no-resolve   # Telegram DC on Vodafone NL infra
 
   # ─── Bulk RU-blocked (everything else from runetfreedom) ─────
   - RULE-SET,ru-blocked,PROXY

@@ -8,10 +8,11 @@ to **verify, in practice, which path any app/site/request actually takes**.
 
 | File | Purpose |
 |------|---------|
-| `orlov-ruleset-only-stash-clash.yaml` | The ruleset (Stash/Clash Verge profile). Proxy creds are **placeholders** (`__PROXY_*__`). |
-| `secrets.env` | Real proxy credentials — **gitignored, never committed**. Render source for the placeholders. |
-| `secrets.env.example` | Template for `secrets.env`. |
-| `apply.sh` | Render secrets → update Verge profile → rebuild runtime (keeping TUN/fake-ip/controller) → validate → **hot-reload via mihomo unix socket** under a watchdog. |
+| `orlov-ruleset.template.yaml` | The ruleset, with proxy creds as placeholders (`__PROXY_*__`). **Committed, public-safe.** |
+| `.env` | Real proxy credentials. **Gitignored, never committed.** (`.env.example` is the template.) |
+| `gen.sh` | Render `orlov-ruleset.template.yaml` + `.env` → `orlov-ruleset-only-stash-clash.yaml`. |
+| `orlov-ruleset-only-stash-clash.yaml` | **Generated** working ruleset with real creds. **Gitignored.** |
+| `apply.sh` | Generate ruleset → update Verge profile → rebuild runtime (keeping TUN/fake-ip/controller) → validate → **hot-reload via mihomo unix socket** under a watchdog. |
 | `watchdog.sh` | Detached guard. If connectivity through the tunnel dies after a reload, it reloads the backup config so you come back. |
 | `test.sh` | Verify routing in practice (egress IP, per-host rule, live connection chain, all live connections by chain, full Exa check). |
 
@@ -25,8 +26,8 @@ so `apply.sh` does an in-place `PUT /configs` reload: rules change, **the TUN
 interface stays up**. The watchdog is the safety net if a bad config slips through.
 
 ```bash
-cp secrets.env.example secrets.env   # fill in real proxy creds
-./apply.sh                           # apply current ruleset to the live tunnel
+cp .env.example .env                 # fill in real proxy creds (one time)
+./apply.sh                           # generates ruleset, applies to the live tunnel
 tail -f apply.log                    # watch the watchdog
 ```
 

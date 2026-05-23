@@ -1,7 +1,11 @@
-# Secrets — never commit real proxy credentials
-secrets.env
+# Secrets + generated artifacts (real creds — never commit)
+.env
+/orlov-ruleset-only-stash-clash.yaml
 
-# Runtime logs / backups produced by apply.sh
+# Runtime logs / backups produced by apply.sh (rollbacks hold a full config copy)
 apply.log
+rollbacks/
 *.rollback.yaml
-.rendered.yaml
+
+# macOS
+.DS_Store

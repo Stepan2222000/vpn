@@ -14,7 +14,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 SOCK="/tmp/verge/verge-mihomo.sock"
-SECRETS="$ROOT/secrets.env"
+RULESET="$ROOT/orlov-ruleset-only-stash-clash.yaml"
 api(){ curl -s --unix-socket "$SOCK" "http://localhost$1"; }
 have_sock(){ [ -S "$SOCK" ] || { echo "✗ mihomo socket $SOCK not found"; exit 1; }; }
 
@@ -22,9 +22,18 @@ cmd_ip(){
   echo "== egress IP / geo =="
   printf "  DIRECT (system) : "
   curl -s -m10 https://ipinfo.io/json | python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('ip'),d.get('country'),d.get('city'),d.get('org'))" 2>/dev/null || echo FAIL
-  if [ -f "$SECRETS" ]; then set -a; . "$SECRETS"; set +a
+  # read the proxy creds straight from the ruleset (first SOCKS proxy)
+  eval "$(python3 - "$RULESET" <<'PY'
+import sys, yaml
+for p in yaml.safe_load(open(sys.argv[1])).get("proxies", []):
+    if p.get("type") == "socks5":
+        print('PS=%s; PP=%s; PU=%s; PW=%s' % (p["server"], p["port"], p.get("username",""), p.get("password","")))
+        break
+PY
+)"
+  if [ -n "${PS:-}" ]; then
     printf "  via Orlov proxy : "
-    curl -s -m12 --socks5-hostname "$PROXY_SERVER:$PROXY_PORT" -U "$PROXY_USER:$PROXY_PASS" https://ipinfo.io/json \
+    curl -s -m12 --socks5-hostname "$PS:$PP" ${PU:+-U "$PU:$PW"} https://ipinfo.io/json \
       | python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('ip'),d.get('country'),d.get('city'),d.get('org'))" 2>/dev/null || echo FAIL
   fi
 }
