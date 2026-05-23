@@ -1,0 +1,7 @@
+# Secrets — never commit real proxy credentials
+secrets.env
+
+# Runtime logs / backups produced by apply.sh
+apply.log
+*.rollback.yaml
+.rendered.yaml

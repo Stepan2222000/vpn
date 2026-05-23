@@ -1,0 +1,143 @@
+# Shared profile for Stash and Clash Verge.
+#
+# Routing layout (top of `rules:` wins over rule-providers):
+#   1. OpenAI / ChatGPT / Codex CLI    — explicit, all already in ru-blocked too
+#   2. Anthropic / Claude / Claude Code — explicit (anthropic.com & claude.com NOT in ru-blocked)
+#   3. eBay                             — explicit (eBay блокирует RU-IP сам, не РКН)
+#   4. Telegram — explicit domains + Loyalsoldier ipcidr provider for MTProto
+#   5. ru-blocked rule-provider         — bulk catch-all from runetfreedom
+#   6. MATCH,DIRECT                     — everything else direct
+
+mode: rule
+log-level: info
+ipv6: false
+
+mixed-port: 7897
+allow-lan: false
+
+dns:
+  enable: true
+  ipv6: false
+  default-nameserver:
+    - system
+    - 1.1.1.1
+    - 8.8.8.8
+  nameserver:
+    - system
+    - https://1.1.1.1/dns-query
+    - https://8.8.8.8/dns-query
+
+proxies:
+  - name: Orlov Proxy
+    type: socks5
+    server: __PROXY_SERVER__      # rendered from secrets.env by apply.sh (gitignored)
+    port: __PROXY_PORT__
+    username: __PROXY_USER__
+    password: __PROXY_PASS__
+    udp: true
+
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - Orlov Proxy
+      - DIRECT
+
+rule-providers:
+  ru-blocked:
+    type: http
+    behavior: domain
+    format: yaml
+    url: https://raw.githubusercontent.com/Stepan2222000/clash-rulesets/main/ru-blocked-domain-provider.yaml
+    path: ./ruleset/ru-blocked-domain-provider.yaml
+    interval: 21600
+
+  telegram-cidr:
+    type: http
+    behavior: ipcidr
+    format: yaml
+    url: https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/telegramcidr.txt
+    path: ./ruleset/telegramcidr.yaml
+    interval: 86400
+
+rules:
+  # ─── OpenAI / ChatGPT / Codex CLI ────────────────────────────
+  # Covers: api.openai.com, auth.openai.com, platform.openai.com,
+  #         chatgpt.com (web + ab.chatgpt.com telemetry),
+  #         persistent.oaistatic.com (Codex.dmg downloads).
+  - DOMAIN-SUFFIX,openai.com,PROXY
+  - DOMAIN-SUFFIX,chatgpt.com,PROXY
+  - DOMAIN-SUFFIX,oaistatic.com,PROXY
+  - DOMAIN-SUFFIX,oaiusercontent.com,PROXY
+
+  # ─── Anthropic / Claude / Claude Code ────────────────────────
+  # NOT in runetfreedom ru-blocked — these MUST be explicit.
+  # Covers: api.anthropic.com, mcp-proxy.anthropic.com, www/docs/status/support,
+  #         code.claude.com, platform.claude.com, claude.ai web,
+  #         downloads.claude.ai, *usercontent for file uploads.
+  - DOMAIN-SUFFIX,anthropic.com,PROXY
+  - DOMAIN-SUFFIX,claude.com,PROXY
+  - DOMAIN-SUFFIX,claude.ai,PROXY
+  - DOMAIN-SUFFIX,claudeusercontent.com,PROXY
+  - DOMAIN-SUFFIX,anthropicusercontent.com,PROXY
+
+  # ─── Exa (search API + MCP) ──────────────────────────────────
+  # EMPIRICAL (measured 2026-05-23): mcp.exa.ai (66.33.60.130, Render edge)
+  # is UNREACHABLE through the Orlov proxy — the SOCKS upstream connect to
+  # :443 times out — but works perfectly DIRECT from RU (MCP initialize
+  # returns HTTP/2 200 in ~0.3s). So the proxy, NOT RU DPI, was dropping the
+  # MCP transport mid-call. mcp.exa.ai MUST stay DIRECT.
+  # api.exa.ai / dashboard / exa.ai web reach fine via proxy → keep on PROXY
+  # so dashboard login uses a non-RU IP. Specific rule first (first match wins).
+  - DOMAIN-SUFFIX,mcp.exa.ai,DIRECT
+  - DOMAIN-SUFFIX,exa.ai,PROXY
+
+  # ─── eBay ────────────────────────────────────────────────────
+  # eBay блокирует RU-IP на стороне сервера (а не RKN).
+  # Покрывает ebay.com + основные региональные TLD + CDN/инфраструктура.
+  - DOMAIN-SUFFIX,ebay.com,PROXY
+  - DOMAIN-SUFFIX,ebay.co.uk,PROXY
+  - DOMAIN-SUFFIX,ebay.de,PROXY
+  - DOMAIN-SUFFIX,ebay.fr,PROXY
+  - DOMAIN-SUFFIX,ebay.it,PROXY
+  - DOMAIN-SUFFIX,ebay.es,PROXY
+  - DOMAIN-SUFFIX,ebay.ca,PROXY
+  - DOMAIN-SUFFIX,ebay.com.au,PROXY
+  - DOMAIN-SUFFIX,ebay.at,PROXY
+  - DOMAIN-SUFFIX,ebay.ch,PROXY
+  - DOMAIN-SUFFIX,ebay.nl,PROXY
+  - DOMAIN-SUFFIX,ebay.pl,PROXY
+  - DOMAIN-SUFFIX,ebay.ie,PROXY
+  - DOMAIN-SUFFIX,ebay.in,PROXY
+  - DOMAIN-SUFFIX,ebay.com.hk,PROXY
+  - DOMAIN-SUFFIX,ebay.com.sg,PROXY
+  - DOMAIN-SUFFIX,ebay.com.my,PROXY
+  - DOMAIN-SUFFIX,ebayimg.com,PROXY        # i.ebayimg.com — изображения
+  - DOMAIN-SUFFIX,ebaystatic.com,PROXY     # CSS/JS статика
+  - DOMAIN-SUFFIX,ebayrtm.com,PROXY        # real-time messaging
+  - DOMAIN-SUFFIX,ebaydesc.com,PROXY       # описания лотов
+  - DOMAIN-SUFFIX,ebayads.com,PROXY        # реклама
+  - DOMAIN-SUFFIX,ebayads.net,PROXY
+  - DOMAIN-SUFFIX,ebay-inc.com,PROXY       # корпоративные
+  - DOMAIN-SUFFIX,ebay-inc.net,PROXY
+  - DOMAIN-SUFFIX,ebay-inc.org,PROXY
+
+  # ─── Telegram ────────────────────────────────────────────────
+  # Domains: app + web + Telegraph + tdesktop + Fragment NFT
+  # IP CIDR: official MTProto datacenter ranges via Loyalsoldier (auto-updated).
+  - DOMAIN-SUFFIX,telegram.org,PROXY
+  - DOMAIN-SUFFIX,telegram.me,PROXY
+  - DOMAIN-SUFFIX,t.me,PROXY
+  - DOMAIN-SUFFIX,telegra.ph,PROXY
+  - DOMAIN-SUFFIX,telegram-cdn.org,PROXY
+  - DOMAIN-SUFFIX,cdn-telegram.org,PROXY
+  - DOMAIN-SUFFIX,tdesktop.com,PROXY
+  - DOMAIN-SUFFIX,telesco.pe,PROXY
+  - DOMAIN-SUFFIX,fragment.com,PROXY
+  - DOMAIN-SUFFIX,graph.org,PROXY
+  - RULE-SET,telegram-cidr,PROXY,no-resolve
+
+  # ─── Bulk RU-blocked (everything else from runetfreedom) ─────
+  - RULE-SET,ru-blocked,PROXY
+
+  - MATCH,DIRECT

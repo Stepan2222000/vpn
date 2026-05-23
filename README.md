@@ -1,0 +1,69 @@
+# vpn — Clash/mihomo ruleset + safe live-apply & route testing
+
+Routing profile for **Clash Verge Rev** (core: `verge-mihomo`) on macOS, plus
+tooling to **apply rule changes to the running tunnel without dropping it** and
+to **verify, in practice, which path any app/site/request actually takes**.
+
+## Files
+
+| File | Purpose |
+|------|---------|
+| `orlov-ruleset-only-stash-clash.yaml` | The ruleset (Stash/Clash Verge profile). Proxy creds are **placeholders** (`__PROXY_*__`). |
+| `secrets.env` | Real proxy credentials — **gitignored, never committed**. Render source for the placeholders. |
+| `secrets.env.example` | Template for `secrets.env`. |
+| `apply.sh` | Render secrets → update Verge profile → rebuild runtime (keeping TUN/fake-ip/controller) → validate → **hot-reload via mihomo unix socket** under a watchdog. |
+| `watchdog.sh` | Detached guard. If connectivity through the tunnel dies after a reload, it reloads the backup config so you come back. |
+| `test.sh` | Verify routing in practice (egress IP, per-host rule, live connection chain, all live connections by chain, full Exa check). |
+
+## Why hot-reload instead of toggling the VPN
+
+`api.anthropic.com` (and OpenAI, Claude, etc.) are routed **through the proxy**.
+Toggling the VPN in the GUI or restarting the core tears down the TUN device and
+kills those long-lived connections (including an agent driving this repo). The
+mihomo controller listens on a **unix socket** (`/tmp/verge/verge-mihomo.sock`),
+so `apply.sh` does an in-place `PUT /configs` reload: rules change, **the TUN
+interface stays up**. The watchdog is the safety net if a bad config slips through.
+
+```bash
+cp secrets.env.example secrets.env   # fill in real proxy creds
+./apply.sh                           # apply current ruleset to the live tunnel
+tail -f apply.log                    # watch the watchdog
+```
+
+## Verifying routing (sites / apps / requests)
+
+```bash
+./test.sh ip                 # egress IP+geo: DIRECT vs through the proxy
+./test.sh rule  mcp.exa.ai   # which rule a host matches (suffix-aware)
+./test.sh route api.exa.ai   # fire a request, read the chain mihomo actually used
+./test.sh conns telegram     # live connections (any app) grouped by chain, filtered
+./test.sh exa                # full Exa check
+./test.sh all                # ip + routes for the key AI/search hosts
+```
+
+`conns` is the app test: open the app (Telegram, browser, …), run
+`./test.sh conns <name-or-host>`, and read the real chain (`Orlov Proxy > PROXY`
+vs `DIRECT`) per connection — that is ground truth for "is this app proxied".
+
+## The Exa finding (important, counter-intuitive)
+
+The goal was "route Exa through the VPN". Measured reality (2026-05-23):
+
+- **`mcp.exa.ai`** (`66.33.60.130`, Render edge) is **unreachable through the
+  Orlov proxy** — the SOCKS upstream connect to `:443` times out — but works
+  perfectly **DIRECT** from RU (MCP `initialize` → HTTP/2 200 in ~0.3s).
+  So **the proxy, not RU DPI, was dropping the MCP transport mid-call.**
+- `api.exa.ai` / `dashboard` / `exa.ai` web reach fine via the proxy.
+
+Hence the ruleset routes **`mcp.exa.ai` → DIRECT** (specific rule first) and the
+rest of `exa.ai` → `PROXY`. If the proxy ever changes to a node that *can* reach
+`66.33.60.130:443`, drop the `mcp.exa.ai` DIRECT rule.
+
+## Adding / changing a rule
+
+1. Edit `orlov-ruleset-only-stash-clash.yaml` (top of `rules:` wins).
+2. `./apply.sh`
+3. `./test.sh route <host>` to confirm the chosen chain.
+
+Routing layout: OpenAI · Anthropic/Claude · Exa (mcp DIRECT, rest PROXY) · eBay ·
+Telegram (domains + MTProto CIDR) · `ru-blocked` bulk provider · `MATCH,DIRECT`.
