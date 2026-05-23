@@ -1,6 +1,6 @@
 # Secrets + generated artifacts (real creds — never commit)
 .env
-/orlov-ruleset-only-stash-clash.yaml
+/clash-ruleset.generated.yaml
 
 # Runtime logs / backups produced by apply.sh (rollbacks hold a full config copy)
 apply.log

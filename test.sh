@@ -14,7 +14,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 SOCK="/tmp/verge/verge-mihomo.sock"
-RULESET="$ROOT/orlov-ruleset-only-stash-clash.yaml"
+RULESET="$ROOT/clash-ruleset.generated.yaml"
 api(){ curl -s --unix-socket "$SOCK" "http://localhost$1"; }
 have_sock(){ [ -S "$SOCK" ] || { echo "✗ mihomo socket $SOCK not found"; exit 1; }; }
 

@@ -8,7 +8,7 @@
 # Usage: ./apply.sh [path-to-ruleset.yaml]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-RULESET="${1:-$ROOT/orlov-ruleset-only-stash-clash.yaml}"
+RULESET="${1:-$ROOT/clash-ruleset.generated.yaml}"
 LOG="$ROOT/apply.log"
 
 VDIR="$HOME/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev"

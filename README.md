@@ -8,10 +8,10 @@ to **verify, in practice, which path any app/site/request actually takes**.
 
 | File | Purpose |
 |------|---------|
-| `orlov-ruleset.template.yaml` | The ruleset, with proxy creds as placeholders (`__PROXY_*__`). **Committed, public-safe.** |
+| `clash-ruleset.template.yaml` | The ruleset, with proxy creds as placeholders (`__PROXY_*__`). **Committed, public-safe.** Edit this one. |
 | `.env` | Real proxy credentials. **Gitignored, never committed.** (`.env.example` is the template.) |
-| `gen.sh` | Render `orlov-ruleset.template.yaml` + `.env` → `orlov-ruleset-only-stash-clash.yaml`. |
-| `orlov-ruleset-only-stash-clash.yaml` | **Generated** working ruleset with real creds. **Gitignored.** |
+| `gen.sh` | Render `clash-ruleset.template.yaml` + `.env` → `clash-ruleset.generated.yaml`. |
+| `clash-ruleset.generated.yaml` | **Generated** working ruleset with real creds. **Gitignored.** Do not edit by hand. |
 | `apply.sh` | Generate ruleset → update Verge profile → rebuild runtime (keeping TUN/fake-ip/controller) → validate → **hot-reload via mihomo unix socket** under a watchdog. |
 | `watchdog.sh` | Detached guard. If connectivity through the tunnel dies after a reload, it reloads the backup config so you come back. |
 | `test.sh` | Verify routing in practice (egress IP, per-host rule, live connection chain, all live connections by chain, full Exa check). |
@@ -62,8 +62,8 @@ rest of `exa.ai` → `PROXY`. If the proxy ever changes to a node that *can* rea
 
 ## Adding / changing a rule
 
-1. Edit `orlov-ruleset-only-stash-clash.yaml` (top of `rules:` wins).
-2. `./apply.sh`
+1. Edit `clash-ruleset.template.yaml` (top of `rules:` wins).
+2. `./apply.sh` (regenerates `clash-ruleset.generated.yaml`, then applies).
 3. `./test.sh route <host>` to confirm the chosen chain.
 
 Routing layout: OpenAI · Anthropic/Claude · Exa (mcp DIRECT, rest PROXY) · eBay ·

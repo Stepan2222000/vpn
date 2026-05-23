@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# gen.sh — generate orlov-ruleset-only-stash-clash.yaml from the committed
-# template (orlov-ruleset.template.yaml) + the gitignored .env credentials.
+# gen.sh — generate clash-ruleset.generated.yaml from the committed
+# template (clash-ruleset.template.yaml) + the gitignored .env credentials.
 # The generated file holds real creds and is gitignored; the template is public-safe.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-TEMPLATE="$ROOT/orlov-ruleset.template.yaml"
+TEMPLATE="$ROOT/clash-ruleset.template.yaml"
 ENV_FILE="$ROOT/.env"
-OUT="$ROOT/orlov-ruleset-only-stash-clash.yaml"
+OUT="$ROOT/clash-ruleset.generated.yaml"
 
 [ -f "$TEMPLATE" ] || { echo "✗ template not found: $TEMPLATE" >&2; exit 1; }
 [ -f "$ENV_FILE" ]  || { echo "✗ .env not found — copy .env.example to .env and fill in creds" >&2; exit 1; }
