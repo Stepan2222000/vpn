@@ -1,6 +1,8 @@
 # Secrets + generated artifacts (real creds — never commit)
 .env
 /clash-ruleset.generated.yaml
+/nodes.yaml
+monitor.log
 
 # Runtime logs / backups produced by apply.sh (rollbacks hold a full config copy)
 apply.log

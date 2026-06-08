@@ -12,7 +12,11 @@ to **verify, in practice, which path any app/site/request actually takes**.
 | `.env` | Real proxy credentials. **Gitignored, never committed.** (`.env.example` is the template.) |
 | `gen.sh` | Render `clash-ruleset.template.yaml` + `.env` → `clash-ruleset.generated.yaml`. |
 | `clash-ruleset.generated.yaml` | **Generated** working ruleset with real creds. **Gitignored.** Do not edit by hand. |
-| `apply.sh` | Generate ruleset → update Verge profile → rebuild runtime (keeping TUN/fake-ip/controller) → validate → **hot-reload via mihomo unix socket** under a watchdog. |
+| `pull-nodes.sh` | Fetch foreign VLESS nodes from `SUB_URL` → write `nodes.yaml` into the Verge work dir. Drops RU / non-TCP. |
+| `nodes.yaml` | **Generated** clash proxy-provider with the foreign nodes. **Gitignored.** Lives in the Verge work dir. |
+| `monitor.sh` | Background auto-switch: watches mihomo `/connections`; when traffic through the active `PROXY` node stalls (>10s, ~no data, or crawling) it switches `PROXY` to the next live node and closes the stalled connections. |
+| `com.user.vpn-monitor.plist` | LaunchAgent that runs `monitor.sh` at login (KeepAlive). |
+| `apply.sh` | Generate ruleset → pull nodes → update Verge profile → rebuild runtime (keep fake-ip/controller, force TUN on) → validate → **hot-reload via mihomo unix socket** under a watchdog. |
 | `watchdog.sh` | Detached guard. If connectivity through the tunnel dies after a reload, it reloads the backup config so you come back. |
 | `test.sh` | Verify routing in practice (egress IP, per-host rule, live connection chain, all live connections by chain, full Exa check). |
 
@@ -56,15 +60,34 @@ The goal was "route Exa through the VPN". Measured reality (2026-05-23):
   So **the proxy, not RU DPI, was dropping the MCP transport mid-call.**
 - `api.exa.ai` / `dashboard` / `exa.ai` web reach fine via the proxy.
 
-Hence the ruleset routes **`mcp.exa.ai` → DIRECT** (specific rule first) and the
-rest of `exa.ai` → `PROXY`. If the proxy ever changes to a node that *can* reach
-`66.33.60.130:443`, drop the `mcp.exa.ai` DIRECT rule.
+A single foreign node, though, **does** reach `mcp.exa.ai` (every PinokioVPN node
+serves a full MCP initialize). So `mcp.exa.ai → EXA` group: `url-test` over the
+foreign nodes only (Orlov excluded), health-checked against `mcp.exa.ai` itself —
+the group keeps a node that actually serves Exa.
+
+## Auto-failover (nodes + monitor)
+
+- **Router**: Clash Verge with TUN on (Happ’s system VPN must be OFF — no two TUNs).
+- **Nodes**: `pull-nodes.sh` pulls foreign VLESS nodes from `SUB_URL` into
+  `nodes.yaml`. RU nodes dropped.
+- **Groups**: `AUTO` (`url-test`, fastest live node) → `PROXY` (`select`, default
+  `AUTO`, the monitor can pin a node) → `EXA` (`url-test` over nodes, health =
+  `mcp.exa.ai`). Dead nodes drop out of the `url-test` groups natively.
+- **Monitor** (`monitor.sh`, autostarted via the plist): on a real stall it
+  switches the global `PROXY` node — covering Telegram and anything else that
+  can’t go through the current node. Install:
+  ```bash
+  cp com.user.vpn-monitor.plist ~/Library/LaunchAgents/
+  launchctl load -w ~/Library/LaunchAgents/com.user.vpn-monitor.plist
+  ```
+- **iPhone (Stash)**: import the same ruleset — `url-test`/`EXA` work natively
+  (auto-pick + dead-node drop). The monitor is macOS/Linux only.
 
 ## Adding / changing a rule
 
 1. Edit `clash-ruleset.template.yaml` (top of `rules:` wins).
-2. `./apply.sh` (regenerates `clash-ruleset.generated.yaml`, then applies).
+2. `./apply.sh` (regenerates the ruleset, pulls nodes, then applies).
 3. `./test.sh route <host>` to confirm the chosen chain.
 
-Routing layout: OpenAI · Anthropic/Claude · Exa (mcp DIRECT, rest PROXY) · eBay ·
-Telegram (domains + MTProto CIDR) · `ru-blocked` bulk provider · `MATCH,DIRECT`.
+Routing layout: OpenAI · Anthropic/Claude · Exa (`mcp.exa.ai`→EXA, rest→PROXY) ·
+eBay · Telegram (domains + MTProto CIDR) · `ru-blocked` provider · `MATCH,DIRECT`.

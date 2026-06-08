@@ -36,12 +36,47 @@ proxies:
     password: __PROXY_PASS__
     udp: true
 
+
+# Foreign VLESS nodes are pulled from a subscription into nodes.yaml by
+# pull-nodes.sh (provider "nodes"). The file lives in the Clash Verge work dir.
+proxy-providers:
+  nodes:
+    type: file
+    path: ./nodes.yaml
+    health-check:
+      enable: true
+      url: "http://www.gstatic.com/generate_204"
+      interval: 120
+
 proxy-groups:
+  # AUTO — fastest live foreign node; dead nodes drop out via health-check.
+  - name: AUTO
+    type: url-test
+    use: [nodes]
+    url: "http://www.gstatic.com/generate_204"
+    interval: 120
+    tolerance: 100
+
+  # PROXY — general blocked / AI traffic. Default = AUTO. monitor.sh can pin it to
+  # a specific node when real traffic stalls (a select group accepts API selection;
+  # a url-test group would not).
   - name: PROXY
     type: select
     proxies:
+      - AUTO
       - Orlov Proxy
       - DIRECT
+    use: [nodes]
+
+  # EXA — only nodes (Orlov can't reach mcp.exa.ai). Health-check hits exa itself,
+  # so the group auto-keeps a node that actually serves the MCP endpoint.
+  - name: EXA
+    type: url-test
+    use: [nodes]
+    url: "https://mcp.exa.ai/mcp"
+    expected-status: "200/405"
+    interval: 120
+    tolerance: 150
 
 rule-providers:
   ru-blocked:
@@ -82,14 +117,11 @@ rules:
   - DOMAIN-SUFFIX,anthropicusercontent.com,PROXY
 
   # ─── Exa (search API + MCP) ──────────────────────────────────
-  # EMPIRICAL (measured 2026-05-23): mcp.exa.ai (66.33.60.130, Render edge)
-  # is UNREACHABLE through the Orlov proxy — the SOCKS upstream connect to
-  # :443 times out — but works perfectly DIRECT from RU (MCP initialize
-  # returns HTTP/2 200 in ~0.3s). So the proxy, NOT RU DPI, was dropping the
-  # MCP transport mid-call. mcp.exa.ai MUST stay DIRECT.
-  # api.exa.ai / dashboard / exa.ai web reach fine via proxy → keep on PROXY
-  # so dashboard login uses a non-RU IP. Specific rule first (first match wins).
-  - DOMAIN-SUFFIX,mcp.exa.ai,DIRECT
+  # EMPIRICAL (2026-05-23): the Orlov proxy CANNOT reach mcp.exa.ai (SOCKS connect
+  # times out), but every foreign VLESS node serves a full MCP initialize (HTTP
+  # 200). So mcp.exa.ai → EXA group (nodes only, health-checked against exa itself,
+  # Orlov excluded). Rest of exa.ai (api/dashboard) → PROXY. Specific rule first.
+  - DOMAIN-SUFFIX,mcp.exa.ai,EXA
   - DOMAIN-SUFFIX,exa.ai,PROXY
 
   # ─── eBay ────────────────────────────────────────────────────

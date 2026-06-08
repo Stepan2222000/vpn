@@ -29,6 +29,9 @@ say "Generating ruleset from template + .env"
 "$ROOT/gen.sh"
 [ -f "$RULESET" ] || die "ruleset not found: $RULESET"
 
+say "Pulling foreign nodes (subscription / Happ cache) → nodes.yaml"
+"$ROOT/pull-nodes.sh" || die "pull-nodes failed (no nodes)"
+
 say "Backing up live runtime → $BACKUP"
 cp "$RUNTIME" "$BACKUP"
 
@@ -37,14 +40,17 @@ python3 - "$RUNTIME" "$RULESET" "$RUNTIME.new" <<'PY'
 import sys, yaml
 base = yaml.safe_load(open(sys.argv[1]))     # live runtime (infra source of truth)
 src  = yaml.safe_load(open(sys.argv[2]))     # our ruleset (routing source of truth)
-for k in ("rules", "rule-providers", "proxies", "proxy-groups"):
+for k in ("rules", "rule-providers", "proxies", "proxy-groups", "proxy-providers"):
     if k in src:
         base[k] = src[k]
+# Clash Verge must be the active router for this setup.
+base.setdefault("tun", {})["enable"] = True
 # --- safety asserts: never apply a config that would cut Claude off ---
 rules = base.get("rules", [])
 assert any("anthropic.com" in r for r in rules), "anthropic.com missing from rules!"
 assert any(r.strip() == "MATCH,DIRECT" for r in rules), "MATCH,DIRECT catch-all missing!"
 assert base.get("tun", {}).get("enable") is True, "tun.enable must stay true!"
+assert "nodes" in (base.get("proxy-providers") or {}), "proxy-provider 'nodes' missing!"
 assert base.get("external-controller-unix"), "controller socket missing!"
 proxies = base.get("proxies", [])
 assert any(p.get("name") == "Orlov Proxy" and p.get("server") and p.get("password") for p in proxies), \
